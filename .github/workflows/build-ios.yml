@@ -1,0 +1,35 @@
+name: Build iPhone app
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find the project (unzips BackLog-iOS-source.zip if needed)
+        run: |
+          if [ -z "$(find . -maxdepth 4 -name BackLog.xcodeproj)" ]; then
+            ZIP=$(find . -name '*.zip' -not -path './.git/*' | head -1)
+            if [ -z "$ZIP" ]; then echo "::error::No BackLog-iOS-source.zip found. Upload it with Add file > Upload files (don't unzip it)."; exit 1; fi
+            unzip -q "$ZIP" -d unpacked
+          fi
+          PROJ=$(find . -maxdepth 4 -name BackLog.xcodeproj | head -1)
+          if [ -z "$PROJ" ]; then echo "::error::BackLog.xcodeproj is not in the zip."; exit 1; fi
+          echo "PROJECT_DIR=$GITHUB_WORKSPACE/$(dirname "$PROJ")" >> "$GITHUB_ENV"
+      - name: Build for iPhone
+        run: |
+          cd "$PROJECT_DIR"
+          xcodebuild -project BackLog.xcodeproj -scheme BackLog -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Make BackLog.ipa
+        run: |
+          cd "$PROJECT_DIR"
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/BackLog.app Payload/
+          zip -qry "$GITHUB_WORKSPACE/BackLog.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BackLog-ipa
+          path: BackLog.ipa
