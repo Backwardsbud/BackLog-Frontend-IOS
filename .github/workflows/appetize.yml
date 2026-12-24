@@ -1,0 +1,33 @@
+name: Build for Appetize
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  simulator:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find the project (unzips BackLog-iOS-source.zip if needed)
+        run: |
+          if [ -z "$(find . -maxdepth 4 -name BackLog.xcodeproj)" ]; then
+            ZIP=$(find . -name '*.zip' -not -path './.git/*' | head -1)
+            if [ -z "$ZIP" ]; then echo "::error::No BackLog-iOS-source.zip found. Upload it with Add file > Upload files (don't unzip it)."; exit 1; fi
+            unzip -q "$ZIP" -d unpacked
+          fi
+          PROJ=$(find . -maxdepth 4 -name BackLog.xcodeproj | head -1)
+          if [ -z "$PROJ" ]; then echo "::error::BackLog.xcodeproj is not in the zip."; exit 1; fi
+          echo "PROJECT_DIR=$GITHUB_WORKSPACE/$(dirname "$PROJ")" >> "$GITHUB_ENV"
+      - name: Build for the iOS Simulator
+        run: |
+          cd "$PROJECT_DIR"
+          xcodebuild -project BackLog.xcodeproj -scheme BackLog -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build
+      - name: Zip the .app
+        run: |
+          cd "$PROJECT_DIR/build/Build/Products/Release-iphonesimulator"
+          zip -qry "$GITHUB_WORKSPACE/BackLog-simulator.zip" BackLog.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BackLog-simulator
+          path: BackLog-simulator.zip
